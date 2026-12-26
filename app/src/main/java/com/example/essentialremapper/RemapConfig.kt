@@ -104,7 +104,7 @@ class RemapPrefs(context: Context) {
         get() {
             val saved = prefs.getString("theme_mode", null)
             return NothingThemeMode.entries.firstOrNull { it.name == saved }
-                ?: NothingThemeMode.BLACK_BLACK
+                ?: NothingThemeMode.BLACK_YELLOW
         }
         set(value) {
             prefs.edit().putString("theme_mode", value.name).apply()
@@ -114,8 +114,9 @@ class RemapPrefs(context: Context) {
         get() = prefs.getInt("target_scan_code", 250)
         set(value) = prefs.edit().putInt("target_scan_code", value).apply()
 
+    // Opt-in: disabled by default until user activates via Launchpad
     var cameraShutterEnabled: Boolean
-        get() = prefs.getBoolean("camera_shutter_enabled", true)
+        get() = prefs.getBoolean("camera_shutter_enabled", false)
         set(value) = prefs.edit().putBoolean("camera_shutter_enabled", value).apply()
 
     var lockScreenDoubleOnly: Boolean
@@ -158,7 +159,7 @@ class RemapPrefs(context: Context) {
         val defaultAction = when (gesture) {
             KeyGesture.SINGLE -> KeyAction.TOGGLE_RINGER
             KeyGesture.DOUBLE -> KeyAction.OPEN_CAMERA
-            KeyGesture.LONG -> KeyAction.TOGGLE_FLASHLIGHT
+            KeyGesture.LONG -> KeyAction.TAKE_SCREENSHOT
         }
         return KeyAction.fromStored(prefs.getString("action_${gesture.name}", null), defaultAction)
     }
@@ -184,13 +185,18 @@ fun detectDeviceLabel(context: Context): String {
     val nothingCodes = mapOf(
         "A063" to "NOTHING PHONE (1)",
         "A065" to "NOTHING PHONE (2)",
+        "AIN065" to "NOTHING PHONE (2)",
         "A142" to "NOTHING PHONE (2A)",
         "A142P" to "NOTHING PHONE (2A) PLUS",
+        "A024" to "NOTHING PHONE (3)",
         "A059" to "NOTHING PHONE (3A)",
         "A059P" to "NOTHING PHONE (3A) PRO",
-        "A001" to "NOTHING PHONE (3)",
+        "A001T" to "NOTHING PHONE (3A) LITE",
+        "A069" to "NOTHING PHONE (4A)",
+        "A069P" to "NOTHING PHONE (4A) PRO",
+        "A009P" to "NOTHING PHONE (4B)",
         "A015" to "CMF PHONE 1",
-        "A002" to "CMF PHONE 2 PRO"
+        "A001" to "CMF PHONE 2 PRO"
     )
     nothingCodes[model.uppercase()]?.let { return it }
 
@@ -222,9 +228,10 @@ fun detectDeviceLabel(context: Context): String {
     val combined = if (model.startsWith(prefix, ignoreCase = true)) model else "$prefix $model"
     return combined.trim().ifBlank { "ANDROID DEVICE" }.uppercase()
 }
+
 enum class NothingThemeMode(val shortLabel: String) {
-BLACK_BLACK("BLK"),
-BLACK_RED("RED"),
-BLACK_YELLOW("YLW"),
-BLACK_GRAY("GRY")
+    BLACK_BLACK("BLK"),
+    BLACK_RED("RED"),
+    BLACK_YELLOW("YLW"),
+    BLACK_GRAY("GRY")
 }

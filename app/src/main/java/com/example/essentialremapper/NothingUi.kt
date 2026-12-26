@@ -16,11 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class NothingPalette(
     val background: Color,
@@ -54,7 +59,7 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
         surface = Color(0xFF0D0D0D),
         surfaceElevated = Color(0xFF161616),
         border = Color(0xFF282828),
-        accent = Color(0xFFD71921), // Signature Nothing Red
+        accent = Color(0xFFD71921),
         accentSwatch = Color(0xFFD71921),
         onAccent = Color(0xFFFFFFFF),
         textPrimary = Color(0xFFFFFFFF),
@@ -67,20 +72,8 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
         surface = Color(0xFF0D0D0D),
         surfaceElevated = Color(0xFF161616),
         border = Color(0xFF282828),
-        accent = Color(0xFFF5D000), // Nothing Ear (a) Yellow
+        accent = Color(0xFFF5D000),
         accentSwatch = Color(0xFFF5D000),
-        onAccent = Color(0xFF000000),
-        textPrimary = Color(0xFFFFFFFF),
-        textSecondary = Color(0xFF8C8C8C),
-        unlitDot = Color(0xFF1E1E1E)
-    )
-    NothingThemeMode.BLACK_GRAY -> NothingPalette(
-        background = Color(0xFF000000),
-        surface = Color(0xFF0D0D0D),
-        surfaceElevated = Color(0xFF161616),
-        border = Color(0xFF282828),
-        accent = Color(0xFF7A7A7A),
-        accentSwatch = Color(0xFF7A7A7A),
         onAccent = Color(0xFF000000),
         textPrimary = Color(0xFFFFFFFF),
         textSecondary = Color(0xFF8C8C8C),
@@ -92,7 +85,7 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
         surface = Color(0xFF101010),
         surfaceElevated = Color(0xFF1B1B1B),
         border = Color(0xFF333333),
-        accent = Color(0xFF8E8E93), // Industrial Cool Grey
+        accent = Color(0xFF8E8E93),
         accentSwatch = Color(0xFF8E8E93),
         onAccent = Color(0xFF000000),
         textPrimary = Color(0xFFEAEAEA),
@@ -103,6 +96,7 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
 
 /**
  * Renders crisp Nothing-style 5x7 LED dot-matrix typography directly on Canvas.
+ * Automatically scales down cleanly if the container width is narrower than naturalWidth.
  */
 @Composable
 fun DotMatrixText(
@@ -120,32 +114,84 @@ fun DotMatrixText(
     val rows = 7
     val totalCols = if (clean.isEmpty()) 0 else clean.length * colsPerChar + (clean.length - 1) * charSpacingDots
     val pitch = dotSize + dotSpacing
-    val totalWidth = if (totalCols == 0) 0.dp else pitch * totalCols - dotSpacing
-    val totalHeight = pitch * rows - dotSpacing
+    val naturalWidth = if (totalCols == 0) 0.dp else pitch * totalCols - dotSpacing
 
-    Canvas(modifier = modifier.size(width = totalWidth, height = totalHeight)) {
-        val r = dotSize.toPx() / 2f
-        val step = pitch.toPx()
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val scale = if (totalCols > 0 && maxWidth != Dp.Infinity && naturalWidth > maxWidth) {
+            (maxWidth / naturalWidth).coerceIn(0.45f, 1f)
+        } else {
+            1f
+        }
 
-        clean.forEachIndexed { charIndex, ch ->
-            val glyph = DotGlyphs.map[ch] ?: DotGlyphs.space
-            val xOffsetCols = charIndex * (colsPerChar + charSpacingDots)
+        val effDotSize = dotSize * scale
+        val effDotSpacing = dotSpacing * scale
+        val effPitch = effDotSize + effDotSpacing
+        val effWidth = if (totalCols == 0) 0.dp else effPitch * totalCols - effDotSpacing
+        val effHeight = effPitch * rows - effDotSpacing
 
-            for (row in 0 until rows) {
-                val line = glyph[row]
-                for (col in 0 until colsPerChar) {
-                    val lit = line[col] == '1'
-                    if (lit || showUnlitGrid) {
-                        val cx = (xOffsetCols + col) * step + r
-                        val cy = row * step + r
-                        drawCircle(
-                            color = if (lit) color else unlitColor,
-                            radius = r,
-                            center = Offset(cx, cy)
-                        )
+        Canvas(modifier = Modifier.size(width = effWidth, height = effHeight)) {
+            val r = effDotSize.toPx() / 2f
+            val step = effPitch.toPx()
+
+            clean.forEachIndexed { charIndex, ch ->
+                val glyph = DotGlyphs.map[ch] ?: DotGlyphs.space
+                val xOffsetCols = charIndex * (colsPerChar + charSpacingDots)
+
+                for (row in 0 until rows) {
+                    val line = glyph[row]
+                    for (col in 0 until colsPerChar) {
+                        val lit = line[col] == '1'
+                        if (lit || showUnlitGrid) {
+                            val cx = (xOffsetCols + col) * step + r
+                            val cy = row * step + r
+                            drawCircle(
+                                color = if (lit) color else unlitColor,
+                                radius = r,
+                                center = Offset(cx, cy)
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun GearIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = size.minDimension / 2f
+        val strokeWidth = (radius * 0.28f).coerceAtLeast(1.4.dp.toPx())
+        val ringRadius = radius * 0.54f
+        val toothInner = radius * 0.68f
+        val toothOuter = radius * 0.94f
+
+        drawCircle(
+            color = color,
+            radius = ringRadius,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeWidth)
+        )
+
+        for (i in 0 until 8) {
+            val angle = i * (PI / 4.0)
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            drawLine(
+                color = color,
+                start = Offset(cx + cosA * toothInner, cy + sinA * toothInner),
+                end = Offset(cx + cosA * toothOuter, cy + sinA * toothOuter),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
@@ -197,7 +243,6 @@ fun DotStatusBeacon(
         else -> inactiveColor
     }
 
-    // 3x3 micro dot-matrix indicator
     Canvas(modifier = modifier.size(16.dp)) {
         val r = 2.dp.toPx()
         val step = size.width / 3f
@@ -251,7 +296,6 @@ fun ThemeSwitcherBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                // Dual-dot theme swatch: black core + accent ring/dot
                 Box(
                     modifier = Modifier
                         .size(10.dp)

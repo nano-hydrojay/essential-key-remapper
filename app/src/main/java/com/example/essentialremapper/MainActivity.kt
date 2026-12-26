@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -68,9 +69,9 @@ private val GUIDE_SLIDES = listOf(
         summary = "Built to be provably offline. Neither a third party nor the developer can access your data.",
         bullets = listOf(
             "NO INTERNET PERMISSION: Android's kernel blocks all network access.",
-            "NO CAMERA PERMISSION: Cannot open the sensor or see your photos.",
-            "STRICT ACCESSIBILITY: Never reads messages, passwords, or banking apps.",
-            "NO CLOUD BACKUP OR LOGS: Settings stay private and encrypted on-device."
+            "NO CAMERA PERMISSION: Cannot open the sensor or read your photos.",
+            "NO CLOUD BACKUP OR LOGS: Settings stay private and local on-device.",
+            "REPRODUCIBLE CI BUILDS: Every release APK matches public source + SHA-256."
         )
     ),
     GuideSlide(
@@ -79,7 +80,7 @@ private val GUIDE_SLIDES = listOf(
         dotTitle = "ACCESSIBILITY",
         summary = "Grant the local key listener permission once so your Essential Key responds instantly.",
         bullets = listOf(
-            "Tap ENABLE on the dashboard, then tap Essential Key Remapper.",
+            "Tap ENABLE on the home screen, then select Essential Key Remapper.",
             "If blocked: App Info -> three dots (top-right) -> Allow restricted settings.",
             "In App Info -> App battery usage -> choose Unrestricted.",
             "Return to Accessibility and toggle Essential Key Remapper ON."
@@ -89,7 +90,7 @@ private val GUIDE_SLIDES = listOf(
         stepCode = "03 / 05",
         tag = "ONE-TIME // USB SETUP",
         dotTitle = "SILENCE STOCK",
-        summary = "To free all 3 presses without any background debugging, run this once via USB ADB from a PC, then turn Developer Options completely OFF.",
+        summary = "To free all 3 presses without any background debugging, run this once via USB ADB from a PC, then turn Developer Options OFF.",
         bullets = listOf(
             "Reversible anytime via: adb shell pm enable com.nothing.ntessentialspace",
             "Persists across reboots; does not affect warranty, OTA updates, or battery."
@@ -98,25 +99,25 @@ private val GUIDE_SLIDES = listOf(
     ),
     GuideSlide(
         stepCode = "04 / 05",
-        tag = "SMART MODES // PROTECTION",
-        dotTitle = "SHUTTER MODE",
-        summary = "Engineered to feel like a dedicated camera shutter without accidental pocket triggers.",
+        tag = "CAMERA SHUTTER // PERMISSIONS & RISK",
+        dotTitle = "CAMERA SHUTTER",
+        summary = "OFF by default. Activate it as the first option inside Essentials Launchpad to snap photos with the Essential Key inside Camera apps.",
         bullets = listOf(
-            "LOCKED DOUBLE-PRESS ONLY: Opens Camera securely over the lock screen.",
-            "ZERO-LAG SHUTTER: Inside Camera apps, press once to snap immediately.",
-            "POCKET GUARD: Checks proximity on locked presses with zero idle drain.",
-            "MEDIA MODE: Single press Play/Pause, double press Next Track while playing."
+            "PERMISSION USED: Android Accessibility Service (foreground app check + on-screen shutter tap). Never requests CAMERA or gallery access.",
+            "WHAT IT DOES: On a key press, checks only if a Camera app is open and taps its shutter button. Never reads messages, passwords, or photos.",
+            "SECURITY RISK: Accessibility is a high-trust permission that could read or tap UI in a malicious app.",
+            "WHY IT IS SAFE HERE: Zero INTERNET permission blocks all network sockets at the OS level, so nothing can leave your phone."
         )
     ),
     GuideSlide(
         stepCode = "05 / 05",
-        tag = "READY // CUSTOMIZE",
+        tag = "READY // DEFAULTS & HUBS",
         dotTitle = "LAUNCHPAD",
-        summary = "Map your unlocked gestures on the main screen and fine-tune everything else in two clean hubs.",
+        summary = "Starts with Toggle Ringer (1x), Open Camera (2x), and Take Screenshot (Hold). Customize everything in two clean hubs.",
         bullets = listOf(
-            "ESSENTIALS LAUNCHPAD: Smart modes, one-thumb actions, haptics & timing sliders.",
-            "TOP-RIGHT SETTINGS (⚙): Switch palettes (BLK / RED / YLW / GRY), calibrate scan code, or reopen this guide anytime.",
-            "Optional Mic & Auto-Rotate permissions stay OFF unless you grant them."
+            "ESSENTIALS LAUNCHPAD: Opt-in Camera Shutter, Locked 2x Open Camera, Pocket Guard, Media Mode, haptics & timing sliders.",
+            "TOP-RIGHT SETTINGS: Switch palettes (YLW / RED / BLK / GRY), calibrate scan code, or reopen this README anytime.",
+            "Optional Voice Note Mic & Auto-Rotate Write permissions stay OFF unless you explicitly grant them."
         )
     )
 )
@@ -149,6 +150,7 @@ fun NothingRemapperApp() {
 
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLaunchpadDialog by remember { mutableStateOf(false) }
+    var showShutterPermDialog by remember { mutableStateOf(false) }
     var showGuideDialog by remember { mutableStateOf(!prefs.hasSeenOnboarding) }
     var guideStartPage by remember { mutableIntStateOf(0) }
 
@@ -222,55 +224,59 @@ fun NothingRemapperApp() {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header with Auto-Detected Device Name & Hidden Settings Trigger
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Compact Top Metadata Row + Clearly Visible Outlined Settings Button
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "$deviceLabel // OFFLINE REMAPPER",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp,
-                        color = palette.textSecondary
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.2.sp,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    DotMatrixText(
-                        text = "ESSENTIAL KEY",
-                        color = palette.textPrimary,
-                        unlitColor = palette.unlitDot,
-                        dotSize = 3.0.dp,
-                        dotSpacing = 1.4.dp
+                    Spacer(Modifier.width(10.dp))
+                    NothingSettingsButton(
+                        palette = palette,
+                        accentDisplay = accentDisplay,
+                        onClick = { showSettingsDialog = true }
                     )
                 }
 
-                Spacer(Modifier.width(10.dp))
-
-                NothingPillButton(
-                    label = "⚙",
-                    palette = palette,
-                    emphasized = false,
-                    onClick = { showSettingsDialog = true }
+                // Full-width Colored ESSENTIAL KEY Header (never overlapped)
+                DotMatrixText(
+                    text = "ESSENTIAL KEY",
+                    color = accentDisplay,
+                    unlitColor = palette.unlitDot,
+                    dotSize = 2.75.dp,
+                    dotSpacing = 1.25.dp,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
             DotMatrixDivider(color = palette.border)
 
             // Accessibility Service Status Tile
-            NothingTile(palette = palette) {
+            NothingTile(
+                palette = palette,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -280,28 +286,32 @@ fun NothingRemapperApp() {
                             activeColor = accentDisplay,
                             inactiveColor = palette.border
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             DotMatrixText(
                                 text = if (serviceEnabled) "ACTIVE" else "OFFLINE",
                                 color = if (serviceEnabled) palette.textPrimary else palette.textSecondary,
                                 unlitColor = palette.unlitDot,
-                                dotSize = 2.4.dp,
-                                dotSpacing = 1.2.dp
+                                dotSize = 2.2.dp,
+                                dotSpacing = 1.1.dp
                             )
                             Text(
                                 text = if (serviceEnabled) {
                                     if (!stockStatus.isStockActive) "ZERO-NET // STOCK SILENCED"
-                                    else "LISTENING // SEE USB GUIDE IN ⚙"
+                                    else "LISTENING // USB GUIDE IN SETTINGS"
                                 } else {
                                     "ACCESSIBILITY PERMISSION REQUIRED"
                                 },
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.0.sp,
-                                color = palette.textSecondary
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.8.sp,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    Spacer(Modifier.width(10.dp))
 
                     NothingPillButton(
                         label = if (serviceEnabled) "CONFIG" else "ENABLE",
@@ -314,7 +324,7 @@ fun NothingRemapperApp() {
                 }
             }
 
-            // ESSENTIALS LAUNCHPAD Action Bar
+            // ESSENTIALS LAUNCHPAD Action Bar (auto-fits cleanly beside OPEN)
             val activeTags = buildList {
                 if (cameraShutter) add("SHUTTER")
                 if (lockDoubleOnly) add("LOCK 2X")
@@ -324,15 +334,15 @@ fun NothingRemapperApp() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(palette.surface)
                     .border(
                         width = 1.dp,
-                        color = if (themeMode == NothingThemeMode.BLACK_BLACK) Color(0xFF444444) else palette.accent.copy(alpha = 0.75f),
-                        shape = RoundedCornerShape(24.dp)
+                        color = if (themeMode == NothingThemeMode.BLACK_BLACK) Color(0xFF444444) else palette.accent.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(22.dp)
                     )
                     .clickable { showLaunchpadDialog = true }
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -341,33 +351,38 @@ fun NothingRemapperApp() {
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = "ACTION BAR // SMART MODES & TUNING",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
-                            letterSpacing = 1.6.sp,
-                            color = palette.textSecondary
+                            letterSpacing = 1.4.sp,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         DotMatrixText(
                             text = "ESSENTIALS LAUNCHPAD",
                             color = accentDisplay,
                             unlitColor = palette.unlitDot,
-                            dotSize = 2.0.dp,
-                            dotSpacing = 1.0.dp
+                            dotSize = 1.85.dp,
+                            dotSpacing = 0.85.dp,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = if (activeTags.isEmpty()) "ALL SMART MODES OFF // TAP TO CONFIGURE"
-                            else activeTags.joinToString(" · "),
+                            else activeTags.joinToString(" \u00B7 "),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.0.sp,
-                            color = palette.textSecondary
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.9.sp,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
 
                     NothingPillButton(
                         label = "OPEN",
@@ -383,12 +398,12 @@ fun NothingRemapperApp() {
             Text(
                 text = "TRIGGER MAPPINGS (UNLOCKED)",
                 fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                letterSpacing = 2.sp,
+                fontSize = 10.sp,
+                letterSpacing = 1.8.sp,
                 color = palette.textSecondary
             )
 
-            // Unlocked Gesture Cards
+            // Compact Unlocked Gesture Cards (fits full Home screen without scrolling)
             KeyGesture.entries.forEach { gesture ->
                 var selectedAction by remember { mutableStateOf(prefs.getAction(gesture)) }
                 var selectedPkg by remember { mutableStateOf(prefs.getAppPackage(gesture)) }
@@ -401,8 +416,11 @@ fun NothingRemapperApp() {
                     }
                 }
 
-                NothingTile(palette = palette) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NothingTile(
+                    palette = palette,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,14 +430,14 @@ fun NothingRemapperApp() {
                                 text = gesture.dotTitle,
                                 color = palette.textPrimary,
                                 unlitColor = palette.unlitDot,
-                                dotSize = 2.3.dp,
-                                dotSpacing = 1.1.dp
+                                dotSize = 2.0.dp,
+                                dotSpacing = 1.0.dp
                             )
                             Text(
                                 text = "PRESS",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.8.sp,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 1.6.sp,
                                 color = palette.textSecondary
                             )
                         }
@@ -431,6 +449,7 @@ fun NothingRemapperApp() {
                             } else null,
                             palette = palette,
                             themeMode = themeMode,
+                            compact = true,
                             onSelect = { action ->
                                 selectedAction = action
                                 prefs.setAction(gesture, action)
@@ -443,32 +462,31 @@ fun NothingRemapperApp() {
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
             DotMatrixDivider(color = palette.border)
 
-            // Micro-Print Witty Thank-You & GitHub Developer Credit
+            // Compact Footer (stays visible on single screen)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(top = 2.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = "THANKS FOR REFUSING TO LET A GOOD BUTTON GO TO WASTE.",
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                    letterSpacing = 1.1.sp,
+                    fontSize = 8.5.sp,
+                    lineHeight = 12.sp,
+                    letterSpacing = 1.0.sp,
                     textAlign = TextAlign.Center,
                     color = palette.textSecondary.copy(alpha = 0.85f)
                 )
                 Text(
                     text = "CRAFTED BY $DEVELOPER_HANDLE",
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.8.sp,
+                    letterSpacing = 1.6.sp,
                     textAlign = TextAlign.Center,
                     color = palette.textPrimary.copy(alpha = 0.72f)
                 )
@@ -488,7 +506,7 @@ fun NothingRemapperApp() {
             )
         }
 
-        // Hidden Settings Dialog (Theme Colors, Stock Status, Scan Calibration, Reopen Guide)
+        // Settings Dialog (Theme Colors, Stock Status, Scan Calibration, Reopen Guide)
         if (showSettingsDialog) {
             Dialog(
                 onDismissRequest = { showSettingsDialog = false },
@@ -511,7 +529,7 @@ fun NothingRemapperApp() {
                     ) {
                         DotMatrixText(
                             text = "SETTINGS",
-                            color = palette.textPrimary,
+                            color = accentDisplay,
                             unlitColor = palette.unlitDot,
                             dotSize = 2.4.dp,
                             dotSpacing = 1.2.dp
@@ -526,7 +544,6 @@ fun NothingRemapperApp() {
 
                     DotMatrixDivider(color = palette.border)
 
-                    // Hidden UI Color Switcher
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "INTERFACE PALETTE",
@@ -547,7 +564,6 @@ fun NothingRemapperApp() {
 
                     DotMatrixDivider(color = palette.border)
 
-                    // Stock Essential Space Status (Zero-Internet USB Guide link)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -607,7 +623,6 @@ fun NothingRemapperApp() {
 
                     DotMatrixDivider(color = palette.border)
 
-                    // Hardware Scan Code Calibration
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -653,7 +668,6 @@ fun NothingRemapperApp() {
 
                     DotMatrixDivider(color = palette.border)
 
-                    // Reopen Stepwise Horizontal README & Security Guarantee
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -672,7 +686,7 @@ fun NothingRemapperApp() {
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "ZERO INTERNET · ZERO CAMERA · 100% LOCAL",
+                                text = "ZERO INTERNET \u00B7 ZERO CAMERA \u00B7 100% LOCAL",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 color = palette.textSecondary
@@ -743,15 +757,25 @@ fun NothingRemapperApp() {
 
                     DotMatrixDivider(color = palette.border)
 
+                    // FIRST OPTION: Opt-in Camera Shutter (OFF by default, opens permissions disclosure)
                     LaunchpadToggleRow(
                         title = "CAMERA SHUTTER (ZERO-LAG)",
-                        subtitle = "Instant iPhone-style shutter on press inside Camera apps",
+                        subtitle = if (cameraShutter) {
+                            if (serviceEnabled) "Active \u00B7 Press Essential Key inside Camera apps to snap"
+                            else "Enabled \u00B7 Accessibility permission required to snap"
+                        } else {
+                            "Off by default \u00B7 Tap to review permissions & activate"
+                        },
                         checked = cameraShutter,
                         palette = palette,
                         accentDisplay = accentDisplay,
-                        onCheckedChange = {
-                            cameraShutter = it
-                            prefs.cameraShutterEnabled = it
+                        onCheckedChange = { enable ->
+                            if (enable) {
+                                showShutterPermDialog = true
+                            } else {
+                                cameraShutter = false
+                                prefs.cameraShutterEnabled = false
+                            }
                         }
                     )
 
@@ -1036,6 +1060,27 @@ fun NothingRemapperApp() {
             }
         }
 
+        // Camera Shutter Permission & Security Disclosure Dialog
+        if (showShutterPermDialog) {
+            CameraShutterPermissionDialog(
+                palette = palette,
+                accentDisplay = accentDisplay,
+                serviceEnabled = serviceEnabled,
+                onDismiss = { showShutterPermDialog = false },
+                onEnableNow = {
+                    cameraShutter = true
+                    prefs.cameraShutterEnabled = true
+                    showShutterPermDialog = false
+                },
+                onEnableAndOpenPermissions = {
+                    cameraShutter = true
+                    prefs.cameraShutterEnabled = true
+                    showShutterPermDialog = false
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            )
+        }
+
         // App Picker Dialog (Gesture Launch App or UPI Scanner App)
         if (appPickerGesture != null || pickingUpiApp) {
             val subtitle = if (pickingUpiApp) "FOR UPI / QR SCANNER"
@@ -1127,6 +1172,164 @@ fun NothingRemapperApp() {
 }
 
 @Composable
+private fun NothingSettingsButton(
+    palette: NothingPalette,
+    accentDisplay: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(palette.surfaceElevated)
+            .border(1.dp, accentDisplay.copy(alpha = 0.85f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        GearIcon(
+            color = accentDisplay,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = "SETTINGS",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            color = palette.textPrimary
+        )
+    }
+}
+
+@Composable
+private fun CameraShutterPermissionDialog(
+    palette: NothingPalette,
+    accentDisplay: Color,
+    serviceEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onEnableNow: () -> Unit,
+    onEnableAndOpenPermissions: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.surface)
+                .border(1.dp, accentDisplay.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "PERMISSIONS // SECURITY",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp,
+                    color = accentDisplay
+                )
+                Text(
+                    text = "CANCEL",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                    color = palette.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+
+            DotMatrixText(
+                text = "CAMERA SHUTTER",
+                color = palette.textPrimary,
+                unlitColor = palette.unlitDot,
+                dotSize = 2.2.dp,
+                dotSpacing = 1.05.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            DotMatrixDivider(color = palette.border)
+
+            val notes = listOf(
+                "PERMISSION USED: Android Accessibility Service (foreground app detection + shutter tap). Does NOT request CAMERA or gallery permissions.",
+                "WHAT IT DOES: When you press the Essential Key inside a Camera app, it locates and clicks the on-screen shutter button.",
+                "SECURITY RISK: Accessibility is a high-trust permission. Here it is locked down by zero INTERNET permission (OS-blocked network) and open-source builds."
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                notes.forEach { note ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surfaceElevated)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 5.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(accentDisplay)
+                        )
+                        Text(
+                            text = note,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            lineHeight = 14.sp,
+                            color = palette.textPrimary.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                if (serviceEnabled) {
+                    NothingPillButton(
+                        label = "PERMISSIONS",
+                        palette = palette,
+                        emphasized = false,
+                        onClick = onEnableAndOpenPermissions
+                    )
+                    NothingPillButton(
+                        label = "ENABLE",
+                        palette = palette,
+                        emphasized = true,
+                        onClick = onEnableNow
+                    )
+                } else {
+                    NothingPillButton(
+                        label = "OPEN PERMISSIONS",
+                        palette = palette,
+                        emphasized = true,
+                        onClick = onEnableAndOpenPermissions
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HorizontalReadmeDialog(
     palette: NothingPalette,
     accentDisplay: Color,
@@ -1153,7 +1356,6 @@ private fun HorizontalReadmeDialog(
                 .padding(22.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top bar: step index + skip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1182,7 +1384,6 @@ private fun HorizontalReadmeDialog(
 
             Spacer(Modifier.height(10.dp))
 
-            // Horizontal Swipeable Cards
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -1207,8 +1408,9 @@ private fun HorizontalReadmeDialog(
                         text = slide.dotTitle,
                         color = palette.textPrimary,
                         unlitColor = palette.unlitDot,
-                        dotSize = 2.6.dp,
-                        dotSpacing = 1.2.dp
+                        dotSize = 2.5.dp,
+                        dotSpacing = 1.15.dp,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     DotMatrixDivider(color = palette.border)
                     Text(
@@ -1271,7 +1473,6 @@ private fun HorizontalReadmeDialog(
 
             Spacer(Modifier.height(14.dp))
 
-            // Bottom Navigation: Dot Indicators + Back / Next / Start
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1383,6 +1584,7 @@ private fun ActionDropdownSelector(
     palette: NothingPalette,
     themeMode: NothingThemeMode,
     excludeLaunchApp: Boolean = false,
+    compact: Boolean = false,
     onSelect: (KeyAction) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -1395,7 +1597,7 @@ private fun ActionDropdownSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(palette.surfaceElevated)
                 .border(
                     width = 1.dp,
@@ -1403,23 +1605,27 @@ private fun ActionDropdownSelector(
                         if (themeMode == NothingThemeMode.BLACK_BLACK) Color(0xFF444444)
                         else palette.accent.copy(alpha = 0.7f)
                     } else palette.border,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
                 .clickable { expanded = true }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 13.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = customLabel ?: selectedAction.label,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
+                fontSize = if (compact) 11.5.sp else 12.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.9.sp,
-                color = if (selectedAction == KeyAction.NONE) palette.textSecondary else palette.textPrimary
+                letterSpacing = 0.8.sp,
+                color = if (selectedAction == KeyAction.NONE) palette.textSecondary else palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = "▾",
+                text = "\u25BE",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 14.sp,
                 color = if (themeMode == NothingThemeMode.BLACK_BLACK) palette.textSecondary else palette.accent
@@ -1463,15 +1669,16 @@ private fun ActionDropdownSelector(
 @Composable
 private fun NothingTile(
     palette: NothingPalette,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(palette.surface)
-            .border(1.dp, palette.border, RoundedCornerShape(24.dp))
-            .padding(18.dp)
+            .border(1.dp, palette.border, RoundedCornerShape(22.dp))
+            .padding(contentPadding)
     ) {
         content()
     }
@@ -1507,15 +1714,15 @@ private fun NothingPillButton(
             .background(bg)
             .border(1.dp, borderColor, RoundedCornerShape(50))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp,
+            letterSpacing = 1.3.sp,
             color = textColor
         )
     }

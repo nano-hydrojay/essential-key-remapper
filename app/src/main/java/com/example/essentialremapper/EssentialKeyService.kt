@@ -309,11 +309,17 @@ class EssentialKeyService : AccessibilityService() {
     }
 
     private fun isCameraForeground(): Boolean {
-        val cached = currentForegroundPackage
-        if (!cached.isNullOrBlank()) return isCameraPackage(cached)
-        // Fallback only if service was just started while camera was already open
-        val fallbackPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-        return isCameraPackage(fallbackPkg)
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (isCameraPackage(activePkg)) return true
+        if (activePkg.isNullOrBlank() || activePkg == "com.android.systemui") {
+            if (isCameraPackage(currentForegroundPackage)) return true
+        }
+        return runCatching {
+            windows?.any { w ->
+                w.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    isCameraPackage(w.root?.packageName?.toString())
+            } == true
+        }.getOrDefault(false)
     }
 
     private fun isMediaContextActive(): Boolean {
