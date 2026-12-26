@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Listens for the Nothing Essential Key to run your custom shortcuts.</string>
+</resources>
