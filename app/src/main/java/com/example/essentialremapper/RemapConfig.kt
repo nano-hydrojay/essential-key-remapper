@@ -222,3 +222,9 @@ fun detectDeviceLabel(context: Context): String {
     val combined = if (model.startsWith(prefix, ignoreCase = true)) model else "$prefix $model"
     return combined.trim().ifBlank { "ANDROID DEVICE" }.uppercase()
 }
+enum class NothingThemeMode(val shortLabel: String) {
+BLACK_BLACK("BLK"),
+RED("RED"),
+YELLOW("YLW"),
+GRAY("GRY")
+}
