@@ -2,14 +2,11 @@ package com.example.essentialremapper
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Path
-import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -32,8 +29,6 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,13 +39,11 @@ class EssentialKeyService : AccessibilityService() {
     private lateinit var prefs: RemapPrefs
     private val handler = Handler(Looper.getMainLooper())
 
-    private var currentForegroundPackage: String? = null
     private var isKeyDown = false
     private var longPressTriggered = false
     private var consumedByShutter = false
     private var clickCount = 0
 
-    // Torch tracking
     private var cameraManager: CameraManager? = null
     private var backCameraId: String? = null
     private var isTorchOn = false
@@ -62,7 +55,6 @@ class EssentialKeyService : AccessibilityService() {
         }
     }
 
-    // On-demand Pocket Guard (samples proximity only during locked key presses -> zero idle drain)
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
     @Volatile private var proximityNear = false
@@ -77,7 +69,6 @@ class EssentialKeyService : AccessibilityService() {
     }
     private val stopProximityRunnable = Runnable { disarmProximitySample() }
 
-    // Offline Quick Voice Note recorder (only used if user explicitly grants RECORD_AUDIO)
     private var mediaRecorder: MediaRecorder? = null
     private var activeVoiceUri: Uri? = null
     private var activeVoicePfd: ParcelFileDescriptor? = null
@@ -148,16 +139,7 @@ class EssentialKeyService : AccessibilityService() {
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
     }
 
-    // Only records the foreground package name on window switches; never reads event text or screen content.
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString()
-            if (!pkg.isNullOrBlank() && pkg != "com.android.systemui") {
-                currentForegroundPackage = pkg
-            }
-        }
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
         cancelPendingGestures()
@@ -175,7 +157,6 @@ class EssentialKeyService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!::prefs.isInitialized) prefs = RemapPrefs(this)
 
-        // Calibration mode: capture the physical key's scanCode only while user explicitly taps DETECT
         if (KeyDetectionBridge.isCapturing.value) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && event.scanCode > 0) {
                 prefs.targetScanCode = event.scanCode
@@ -185,7 +166,6 @@ class EssentialKeyService : AccessibilityService() {
             return true
         }
 
-        // Immediately ignore every other hardware key on the device
         if (event.scanCode != prefs.targetScanCode) {
             return super.onKeyEvent(event)
         }
@@ -194,12 +174,15 @@ class EssentialKeyService : AccessibilityService() {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount > 0) return true
 
-                // Priority 1: Zero-lag iPhone-style Camera Shutter (works even over lock screen)
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                if (pm.isInteractive && prefs.cameraShutterEnabled && isCameraForeground()) {
+                if (pm.isInteractive &&
+                    prefs.cameraShutterEnabled &&
+                    CameraShutterBridge.isConnected &&
+                    CameraShutterBridge.isCameraForeground()
+                ) {
                     consumedByShutter = true
                     cancelPendingGestures()
-                    triggerCameraShutter()
+                    CameraShutterBridge.triggerViewfinderShutter()
                     return true
                 }
 
@@ -296,130 +279,11 @@ class EssentialKeyService : AccessibilityService() {
         return prefs.pocketGuardEnabled && proximityNear
     }
 
-    private fun isCameraPackage(pkg: String?): Boolean {
-        val p = pkg?.lowercase() ?: return false
-        return p == "com.nothing.camera" ||
-            p == "com.google.android.googlecamera" ||
-            p == "com.android.camera" ||
-            p == "com.android.camera2" ||
-            p == "net.sourceforge.opencamera" ||
-            p.contains("camera") ||
-            p.contains("gcam") ||
-            p.contains("mgc")
-    }
-
-    private fun isCameraForeground(): Boolean {
-        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-        if (isCameraPackage(activePkg)) return true
-        if (activePkg.isNullOrBlank() || activePkg == "com.android.systemui") {
-            if (isCameraPackage(currentForegroundPackage)) return true
-        }
-        return runCatching {
-            windows?.any { w ->
-                w.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                    isCameraPackage(w.root?.packageName?.toString())
-            } == true
-        }.getOrDefault(false)
-    }
-
     private fun isMediaContextActive(): Boolean {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        if (am?.isMusicActive == true) return true
-        val pkg = currentForegroundPackage?.lowercase() ?: return false
-        val mediaHints = listOf(
-            "spotify", "youtube", "music", "soundcloud", "tidal",
-            "podcast", "vlc", "mxtech", "netflix", "primevideo",
-            "hotstar", "jiosaavn", "gaana", "wynk", "audible", "plex"
-        )
-        return mediaHints.any { pkg.contains(it) }
+        return am?.isMusicActive == true
     }
 
-    // --- Zero-Lag Camera Shutter (ONLY invoked when verified camera package is active) ---
-    private fun triggerCameraShutter() {
-        performHaptic(HapticStyle.SHUTTER)
-
-        val roots = buildList {
-            rootInActiveWindow?.takeIf { isCameraPackage(it.packageName?.toString()) }?.let { add(it) }
-            runCatching {
-                windows?.forEach { w ->
-                    if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                        w.root?.takeIf { isCameraPackage(it.packageName?.toString()) }?.let { add(it) }
-                    }
-                }
-            }
-        }
-
-        for (root in roots) {
-            val shutterNode = findShutterNode(root)
-            if (shutterNode != null) {
-                val clicked = shutterNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (clicked) return
-                val rect = Rect()
-                shutterNode.getBoundsInScreen(rect)
-                if (!rect.isEmpty) {
-                    dispatchTap(rect.exactCenterX(), rect.exactCenterY())
-                    return
-                }
-            }
-        }
-
-        // Coordinate fallback if camera UI hides accessibility nodes
-        val dm = resources.displayMetrics
-        val w = dm.widthPixels.toFloat()
-        val h = dm.heightPixels.toFloat()
-        if (h >= w) {
-            dispatchTap(w * 0.50f, h * 0.845f)
-        } else {
-            dispatchTap(w * 0.88f, h * 0.50f)
-        }
-    }
-
-    private fun findShutterNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-        if (node == null) return null
-        val id = node.viewIdResourceName.orEmpty().lowercase()
-        val desc = node.contentDescription?.toString().orEmpty().lowercase()
-        val text = node.text?.toString().orEmpty().lowercase()
-        val combined = "$id $desc $text"
-
-        val includeHints = listOf(
-            "shutter", "capture", "take photo", "take picture",
-            "take_photo", "photo_button", "btn_shutter", "camera_shutter",
-            "capture_button", "shutter_button", "record_button", "start video"
-        )
-        val excludeHints = listOf(
-            "switch", "flip", "front", "rear", "gallery", "thumbnail",
-            "timer", "flash", "setting", "hdr", "zoom", "macro",
-            "filter", "preset", "lens", "close", "beauty", "motion"
-        )
-
-        val looksLikeShutter = includeHints.any { combined.contains(it) } &&
-            excludeHints.none { combined.contains(it) }
-
-        if (looksLikeShutter && node.isVisibleToUser) {
-            if (node.isClickable) return node
-            var p = node.parent
-            while (p != null) {
-                if (p.isClickable && p.isVisibleToUser) return p
-                p = p.parent
-            }
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val found = findShutterNode(node.getChild(i))
-            if (found != null) return found
-        }
-        return null
-    }
-
-    private fun dispatchTap(x: Float, y: Float) {
-        val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 45L)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        dispatchGesture(gesture, null, null)
-    }
-
-    // --- Action Executor ---
     private fun executeAction(action: KeyAction, gesture: KeyGesture, fromLockScreen: Boolean) {
         if (action == KeyAction.NONE) return
 
@@ -661,7 +525,7 @@ class EssentialKeyService : AccessibilityService() {
         }
     }
 
-    private enum class HapticStyle { TICK, DOUBLE_TICK, FIRM, SHUTTER }
+    private enum class HapticStyle { TICK, DOUBLE_TICK, FIRM }
 
     private fun performHaptic(style: HapticStyle) {
         if (!prefs.hapticsEnabled) return
@@ -675,7 +539,6 @@ class EssentialKeyService : AccessibilityService() {
         runCatching {
             val effect = when (style) {
                 HapticStyle.TICK -> VibrationEffect.createOneShot(18L, 140)
-                HapticStyle.SHUTTER -> VibrationEffect.createOneShot(14L, 190)
                 HapticStyle.FIRM -> VibrationEffect.createOneShot(38L, 220)
                 HapticStyle.DOUBLE_TICK -> VibrationEffect.createWaveform(
                     longArrayOf(0L, 18L, 45L, 22L),

@@ -3,4 +3,6 @@
     <string name="app_name">Essential Remapper</string>
     <string name="accessibility_service_label">Essential Key Remapper</string>
     <string name="accessibility_service_description">Intercepts Essential Key presses locally on device to trigger configured actions without network access.</string>
+    <string name="camera_shutter_service_label">Essential Camera Shutter</string>
+    <string name="camera_shutter_service_description">Optional camera-only add-on for Essential Remapper. Detects the shutter button inside supported Camera apps and taps it when you press the Essential Key. Zero internet or camera permissions.</string>
 </resources>
