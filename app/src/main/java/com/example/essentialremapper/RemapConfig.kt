@@ -224,7 +224,7 @@ fun detectDeviceLabel(context: Context): String {
 }
 enum class NothingThemeMode(val shortLabel: String) {
 BLACK_BLACK("BLK"),
-RED("RED"),
-YELLOW("YLW"),
-GRAY("GRY")
+BLACK_RED("RED"),
+BLACK_YELLOW("YLW"),
+BLACK_GRAY("GRY")
 }
