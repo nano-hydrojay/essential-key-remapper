@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Essential Key vertical pill -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30.5,37.5 A5.5,5.5 0 0,1 36,43 L36,65 A5.5,5.5 0 0,1 30.5,70.5 A5.5,5.5 0 0,1 25,65 L25,43 A5.5,5.5 0 0,1 30.5,37.5 Z" />
+    <!-- 7 chunky dot-matrix reroute dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M39.3,48 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M45.8,48 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M52.3,48 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M52.3,54.5 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M52.3,61 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M58.8,61 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M65.3,61 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+    <!-- Nothing Red destination node -->
+    <path
+        android:fillColor="#D71921"
+        android:pathData="M72,61 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" />
+</vector>
