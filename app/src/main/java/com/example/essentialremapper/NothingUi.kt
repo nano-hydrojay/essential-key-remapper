@@ -74,6 +74,18 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
         textSecondary = Color(0xFF8C8C8C),
         unlitDot = Color(0xFF1E1E1E)
     )
+    NothingThemeMode.BLACK_GRAY -> NothingPalette(
+        background = Color(0xFF000000),
+        surface = Color(0xFF0D0D0D),
+        surfaceElevated = Color(0xFF161616),
+        border = Color(0xFF282828),
+        accent = Color(0xFF7A7A7A),
+        accentSwatch = Color(0xFF7A7A7A),
+        onAccent = Color(0xFF000000),
+        textPrimary = Color(0xFFFFFFFF),
+        textSecondary = Color(0xFF8C8C8C),
+        unlitDot = Color(0xFF1E1E1E)
+    )
 
     NothingThemeMode.BLACK_GREY -> NothingPalette(
         background = Color(0xFF000000),
