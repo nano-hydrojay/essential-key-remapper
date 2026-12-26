@@ -87,7 +87,7 @@ fun paletteFor(mode: NothingThemeMode): NothingPalette = when (mode) {
         unlitDot = Color(0xFF1E1E1E)
     )
 
-    NothingThemeMode.BLACK_GREY -> NothingPalette(
+    NothingThemeMode.BLACK_GRAY -> NothingPalette(
         background = Color(0xFF000000),
         surface = Color(0xFF101010),
         surfaceElevated = Color(0xFF1B1B1B),
