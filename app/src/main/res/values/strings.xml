@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Essential Remapper</string>
     <string name="accessibility_service_label">Essential Key Remapper</string>
+    <string name="accessibility_service_description">Intercepts Essential Key presses locally on device to trigger configured actions without network access.</string>
 </resources>
